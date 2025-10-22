@@ -1,0 +1,5 @@
+<<<<<<< HEAD
+{"flutter":{"platforms":{"android":{"default":{"projectId":"todo-list-d6ffb","appId":"1:374104239574:android:7e642784207a52d4674877","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"todo-list-d6ffb","configurations":{"android":"1:374104239574:android:7e642784207a52d4674877"}}}}}}
+=======
+{"flutter":{"platforms":{"android":{"default":{"projectId":"todolist-74936","appId":"1:307088189856:android:67534e5d600d3a0ade5cc5","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"todolist-74936","configurations":{"android":"1:307088189856:android:67534e5d600d3a0ade5cc5"}}}}}}
+>>>>>>> 71a47ef8d9cfc40aaa9ecaf3cd97d83d6dfd9d6a

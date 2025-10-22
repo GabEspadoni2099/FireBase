@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "681594333532",
+    "project_id": "cinefavorite-76dbc",
+    "storage_bucket": "cinefavorite-76dbc.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:681594333532:android:269eb9061434273dc2b999",
+        "android_client_info": {
+          "package_name": "com.example.cine_favorite"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDkEL8HDeDfWReYJp2RkU-ZB5YY6CVQyHk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

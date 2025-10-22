@@ -1,0 +1,27 @@
+name: todo_list_firebase
+description: "A new Flutter project."
+publish_to: 'none'
+version: 0.1.0
+
+environment:
+  sdk: ^3.9.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+<<<<<<< HEAD
+  firebase_auth: ^6.0.2
+  firebase_core: ^4.1.0
+=======
+  firebase_core: ^4.1.0
+  firebase_auth: ^6.0.2
+>>>>>>> 71a47ef8d9cfc40aaa9ecaf3cd97d83d6dfd9d6a
+  cloud_firestore: ^6.0.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
