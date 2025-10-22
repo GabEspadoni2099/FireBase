@@ -1,49 +1,64 @@
-// classe para modelagem de dados do registro de usuário
+// lib/models/registro.dart
+// Modelo de dados para o sistema de Registro de Ponto
 
 class Registro {
-    String uid;
-    String email;
-    String nome;
-    DateTime dataCriacao;
+  final String id;
+  final String nomeFuncionario;
+  final DateTime dataHora;
+  final String tipo; // "Entrada" ou "Saída"
+  final String? localizacao;
+  final String? observacao;
 
-   Registro({
-     required this.uid,
-     required this.email,
-     required this.nome,
-     required this.dataCriacao,
-   });
+  Registro({
+    required this.id,
+    required this.nomeFuncionario,
+    required this.dataHora,
+    required this.tipo,
+    this.localizacao,
+    this.observacao,
+  });
 
-   // Método para converter um mapa em um objeto Registro
-   factory Registro.fromMap(Map<String, dynamic> map) {
-     return Registro(
-       uid: map['uid'],
-       email: map['email'],
-       nome: map['nome'],
-       dataCriacao: (map['dataCriacao'] as Timestamp).toDate(),
-     );
-   }
+  /// Converte o objeto em Map (para salvar no Firestore)
+  Map<String, dynamic> toMap() {
+    return {
+      'nomeFuncionario': nomeFuncionario,
+      'dataHora': dataHora.toIso8601String(),
+      'tipo': tipo,
+      'localizacao': localizacao ?? '',
+      'observacao': observacao ?? '',
+    };
+  }
 
-   // Método para converter um objeto Registro em um mapa
+  /// Cria um objeto Registro a partir de um Map
+  factory Registro.fromMap(String id, Map<String, dynamic> map) {
+    DateTime dataHora;
 
-   //toMap => OBJ => JSON
-   Map<String, dynamic> toMap() {
-     return {
-       'uid': uid,
-       'email': email,
-       'nome': nome,
-       'dataCriacao': dataCriacao,
-     };
+    // Tenta converter o campo dataHora, mesmo se vier como Timestamp (Firestore)
+    if (map['dataHora'] is DateTime) {
+      dataHora = map['dataHora'];
+    } else if (map['dataHora'] is String) {
+      dataHora = DateTime.tryParse(map['dataHora']) ?? DateTime.now();
+    } else if (map['dataHora'] is Map && map['dataHora']['_seconds'] != null) {
+      // Fallback caso venha em formato Timestamp serializado
+      dataHora = DateTime.fromMillisecondsSinceEpoch(
+          (map['dataHora']['_seconds'] as int) * 1000);
+    } else {
+      dataHora = DateTime.now();
+    }
 
-     //fromMap => factory Json => OBJ
-     factory Registro.fromJson(Map<String, dynamic> json) {
-       return Registro(
-         uid: json['uid'],
-         email: json['email'],
-         nome: json['nome'],
-         dataCriacao: DateTime.parse(json['dataCriacao']),
-       );
-     }
-   }
+    return Registro(
+      id: id,
+      nomeFuncionario: map['nomeFuncionario'] ?? '',
+      dataHora: dataHora,
+      tipo: map['tipo'] ?? '',
+      localizacao: map['localizacao'] ?? '',
+      observacao: map['observacao'] ?? '',
+    );
+  }
+
+  /// Converte o registro em um formato legível (útil para debug)
+  @override
+  String toString() {
+    return 'Registro(id: $id, nomeFuncionario: $nomeFuncionario, dataHora: $dataHora, tipo: $tipo, localizacao: $localizacao, observacao: $observacao)';
+  }
 }
-
-    

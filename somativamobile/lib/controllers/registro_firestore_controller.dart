@@ -1,120 +1,148 @@
 // lib/controllers/registro_firestore_controller.dart
-// Controller para gerenciar o relacionamento entre o modelo Movie e o Firestore
-// (Coleção "usuarios" -> subcoleção "filmes_favoritos")
+// Controller para gerenciar registros de ponto entre o app e o Firestore.
+// Coleção: "usuarios" -> subcoleção: "registros_ponto"
 
-import 'dart:io';
-
-import 'package:cine_favorite/models/movie.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:http/http.dart' as http;
-import 'package:path_provider/path_provider.dart';
+
+import '../models/registro.dart';
 
 class RegistroFirestoreController {
-  // Atributos: instâncias do Firebase
-  final _auth = FirebaseAuth.instance;
-  final _db = FirebaseFirestore.instance;
+  final FirebaseAuth _auth = FirebaseAuth.instance;
+  final FirebaseFirestore _db = FirebaseFirestore.instance;
 
-  // Pegar o usuário logado
   User? get usuarioAtual => _auth.currentUser;
 
-  // STREAM: lista de filmes favoritos do usuário (ou lista vazia se não logado)
-  Stream<List<Movie>> getFilmesFavoritos() {
+  String get _basePath {
+    final uid = usuarioAtual?.uid;
+    if (uid == null) throw Exception('Usuário não autenticado.');
+    return 'usuarios/$uid/registros_ponto';
+  }
+
+  /// Stream com todos os registros do usuário ordenados por dataHora desc
+  Stream<List<Registro>> getRegistros() {
     if (usuarioAtual == null) return Stream.value([]);
     return _db
-        .collection('usuarios')
-        .doc(usuarioAtual!.uid)
-        .collection('filmes_favoritos')
+        .collection(_basePath)
+        .orderBy('dataHora', descending: true)
         .snapshots()
-        .map((snapshot) =>
-            snapshot.docs.map((doc) => Movie.fromMap(doc.data())).toList());
+        .map((snap) =>
+            snap.docs.map((d) => _docToRegistro(d.id, d.data())).toList());
   }
 
-  // ADICIONAR filme aos favoritos
-  // movieData é o mapa vindo da API TMDb (ou similar)
-  Future<void> adicionarFilmeFavorito(Map<String, dynamic> movieData) async {
-    if (usuarioAtual == null) {
-      throw Exception('Usuário não autenticado.');
-    }
+  /// Recupera registros entre um intervalo de datas (inclusive)
+  Stream<List<Registro>> getRegistrosPorPeriodo(DateTime inicio, DateTime fim) {
+    if (usuarioAtual == null) return Stream.value([]);
+    final startTs = Timestamp.fromDate(
+        DateTime(inicio.year, inicio.month, inicio.day, 0, 0, 0));
+    final endTs = Timestamp.fromDate(
+        DateTime(fim.year, fim.month, fim.day, 23, 59, 59, 999));
+    return _db
+        .collection(_basePath)
+        .where('dataHora', isGreaterThanOrEqualTo: startTs)
+        .where('dataHora', isLessThanOrEqualTo: endTs)
+        .orderBy('dataHora', descending: true)
+        .snapshots()
+        .map((snap) =>
+            snap.docs.map((d) => _docToRegistro(d.id, d.data())).toList());
+  }
 
+  /// Recupera registros de um dia específico
+  Stream<List<Registro>> getRegistrosDoDia(DateTime dia) {
+    final inicio = DateTime(dia.year, dia.month, dia.day);
+    final fim = DateTime(dia.year, dia.month, dia.day, 23, 59, 59, 999);
+    return getRegistrosPorPeriodo(inicio, fim);
+  }
+
+  /// Adiciona um registro. Se registro.id for vazio, gera um ID automático.
+  Future<void> adicionarRegistro(Registro registro) async {
+    if (usuarioAtual == null) throw Exception('Usuário não autenticado.');
     try {
-      // Se houver poster_path, baixar e salvar localmente; senão salvar sem poster local
-      String? localPosterPath;
-      final posterPath = movieData['poster_path'];
-      if (posterPath != null && posterPath.toString().isNotEmpty) {
-        final imagemUrl = 'https://image.tmdb.org/t/p/w500$posterPath';
-        final responseImg = await http.get(Uri.parse(imagemUrl));
-        if (responseImg.statusCode == 200) {
-          final imgDir = await getApplicationDocumentsDirectory();
-          final file = File('${imgDir.path}/${movieData["id"]}.jpg');
-          await file.writeAsBytes(responseImg.bodyBytes);
-          localPosterPath = file.path;
-        }
-      }
+      final docRef = (registro.id.isEmpty)
+          ? _db.collection(_basePath).doc()
+          : _db.collection(_basePath).doc(registro.id);
 
-      // Criar objeto Movie
-      final movie = Movie(
-        id: movieData['id'],
-        title: movieData['title'] ?? movieData['name'] ?? 'Sem título',
-        posterPath: localPosterPath ?? (movieData['poster_path'] ?? ''),
-        // Você pode incluir outros campos do Movie aqui (ex: overview, releaseDate, rating)
-      );
-
-      // Salvar no Firestore usando o ID do filme como doc id
-      await _db
-          .collection('usuarios')
-          .doc(usuarioAtual!.uid)
-          .collection('filmes_favoritos')
-          .doc(movie.id.toString())
-          .set(movie.toMap());
-    } catch (e, st) {
-      // Log simples de erro (adicione solução de logging se desejar)
-      print('Erro ao adicionar filme favorito: $e');
-      print(st);
+      final data = _registroToMap(registro);
+      await docRef.set(data);
+    } catch (e) {
+      // Lançar para a UI tratar se necessário
       rethrow;
     }
   }
 
-  // DELETAR filme dos favoritos (e remover imagem local)
-  Future<void> deletarFilmeFavorito(int movieId) async {
-    if (usuarioAtual == null) return;
-
+  /// Atualiza um registro existente (por id)
+  Future<void> atualizarRegistro(Registro registro) async {
+    if (usuarioAtual == null) throw Exception('Usuário não autenticado.');
+    if (registro.id.isEmpty) throw Exception('ID do registro é obrigatório para atualizar.');
     try {
-      await _db
-          .collection('usuarios')
-          .doc(usuarioAtual!.uid)
-          .collection('filmes_favoritos')
-          .doc(movieId.toString())
-          .delete();
+      final docRef = _db.collection(_basePath).doc(registro.id);
+      final data = _registroToMap(registro);
+      await docRef.update(data);
     } catch (e) {
-      print('Erro ao deletar documento no Firestore: $e');
-      // continuar para tentar deletar arquivo local mesmo se o Firestore falhar
-    }
-
-    try {
-      final docDir = await getApplicationDocumentsDirectory();
-      final file = File('${docDir.path}/$movieId.jpg');
-      if (await file.exists()) {
-        await file.delete();
-      }
-    } catch (e) {
-      print('Erro ao deletar imagem local: $e');
+      rethrow;
     }
   }
 
-  // ATUALIZAR rating/avaliação do filme
-  Future<void> atualizarAvaliacaoFilme(int movieId, double rating) async {
-    if (usuarioAtual == null) return;
+  /// Deleta um registro por id
+  Future<void> deletarRegistro(String registroId) async {
+    if (usuarioAtual == null) throw Exception('Usuário não autenticado.');
+    if (registroId.isEmpty) return;
     try {
-      await _db
-          .collection('usuarios')
-          .doc(usuarioAtual!.uid)
-          .collection('filmes_favoritos')
-          .doc(movieId.toString())
-          .update({'rating': rating});
+      await _db.collection(_basePath).doc(registroId).delete();
     } catch (e) {
-      print('Erro ao atualizar rating: $e');
       rethrow;
     }
+  }
+
+  /// Contagem de pontos em um dia (útil para validar dupla batida, etc.)
+  Future<int> contarPontosNoDia(DateTime dia) async {
+    if (usuarioAtual == null) return 0;
+    final inicio = Timestamp.fromDate(DateTime(dia.year, dia.month, dia.day, 0, 0));
+    final fim = Timestamp.fromDate(DateTime(dia.year, dia.month, dia.day, 23, 59, 59, 999));
+    final snap = await _db
+        .collection(_basePath)
+        .where('dataHora', isGreaterThanOrEqualTo: inicio)
+        .where('dataHora', isLessThanOrEqualTo: fim)
+        .get();
+    return snap.docs.length;
+  }
+
+  // -----------------------
+  // Helpers para conversão
+  // -----------------------
+
+  Map<String, dynamic> _registroToMap(Registro r) {
+    return {
+      'nomeFuncionario': r.nomeFuncionario,
+      // Armazenamos DateTime como Timestamp no Firestore
+      'dataHora': Timestamp.fromDate(r.dataHora),
+      'tipo': r.tipo,
+      'localizacao': r.localizacao ?? '',
+      'observacao': r.observacao ?? '',
+      // não gravamos 'id' pois usamos o docId; porém manteremos caso queira armazenar redundância
+      'createdBy': usuarioAtual?.uid ?? '',
+    };
+  }
+
+  Registro _docToRegistro(String docId, Map<String, dynamic> map) {
+    final ts = map['dataHora'];
+    DateTime dataHora;
+    if (ts is Timestamp) {
+      dataHora = ts.toDate();
+    } else if (ts is Map && ts['_seconds'] != null) {
+      // fallback para estruturas inesperadas
+      dataHora = DateTime.fromMillisecondsSinceEpoch((ts['_seconds'] as int) * 1000);
+    } else {
+      dataHora = DateTime.tryParse(map['dataHora']?.toString() ?? '') ?? DateTime.now();
+    }
+
+    return Registro(
+      id: docId,
+      nomeFuncionario: map['nomeFuncionario'] ?? '',
+      dataHora: dataHora,
+      tipo: map['tipo'] ?? '',
+      localizacao: map['localizacao'] ?? '',
+      observacao: map['observacao'] ?? '',
+    );
   }
 }
